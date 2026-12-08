@@ -34,6 +34,7 @@
 ## 附件
 
 - `guiyou-28-polished-v261123.03.pdf` —— A5 开本，401 页
+- `guiyou-28-polished-v261123.03.epub` —— 电子书，0.4 MB，带封面、目录与书签
 - `guiyou-28-polished-v261123.03.md` —— 二十八回＋附录一＋附录二合并版
 
 ## 核对
