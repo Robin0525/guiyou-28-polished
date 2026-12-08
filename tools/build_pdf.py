@@ -113,6 +113,25 @@ def is_verse(s):
     return len(s) <= 34 and s.endswith(("。", "？", "！")) and "，" in s
 
 
+def split_leading_crit(p):
+    """剥出段首的批语（圆括号或方括号），返回 (批语列表, 余下正文)。
+
+    原稿有「（应第一回脂批……）两个吟罢……」这类批语与正文挤在一段的写法，
+    整段标朱会把正文也染红，故按括号切开分别排。
+    """
+    segs, i, n = [], 0, len(p)
+    while i < n and p[i] in "（[":
+        close = "）" if p[i] == "（" else "]"
+        j = p.find(close, i)
+        if j < 0:
+            break
+        segs.append(p[i:j + 1])
+        i = j + 1
+        while i < n and p[i] in " \u3000":
+            i += 1
+    return segs, p[i:].strip()
+
+
 def load_md(path):
     t = open(path, encoding="utf-8").read()
     body = re.sub(r"^---[\s\S]*?---\s*", "", t, count=1).strip()
@@ -219,12 +238,15 @@ def _build(out_path, version, toc_entries, front=0):
                             spaceBefore=9, spaceAfter=3)
     ap_item = ParagraphStyle("ApItem", fontName="Song", fontSize=9.5, leading=16,
                              leftIndent=24, rightIndent=0, wordWrap=None, spaceAfter=0.5)
+    end_mark = ParagraphStyle("EndMark", fontName="Song", fontSize=10, leading=18,
+                              alignment=TA_CENTER, textColor="#555555",
+                              spaceBefore=10, spaceAfter=10)
     url_st = ParagraphStyle("Url", fontName="Song", fontSize=9.5, leading=16.5,
                             leftIndent=21, rightIndent=0, wordWrap=None, spaceAfter=6)
 
     for st in (body, verse, verse_label, crit, ch_no, ch_mu, ch_mu_last,
                qb_title, qb_list, toc1, toc2, toc_title, note, ap_sec, ap_item,
-               url_st, ap_body):
+               url_st, ap_body, end_mark):
         st.splitLongWords = 0          # 行已手工断好，禁止 reportlab 二次切
 
     doc = Book(out_path, pagesize=A5,
@@ -335,8 +357,16 @@ def _build(out_path, version, toc_entries, front=0):
                 S.append(P(p, verse_label, "Hei", 9.5, W))
                 in_verse = True
                 continue
-            if p.startswith(("[", "（批语", "（此", "（应", "（第", "（芦", "（清", "（妙", "（红")):
-                S.append(P(p, crit, "Kai", 9, W - 24))
+            if p == "（全书完）":
+                S.append(P(p, end_mark, "Song", 10, W))
+                in_verse = False
+                continue
+            if p.startswith(("（", "[")):
+                segs, rest = split_leading_crit(p)
+                for s in segs:                        # 批语朱色
+                    S.append(P(s, crit, "Kai", 9, W - 24))
+                if rest:                              # 同段正文按正文排
+                    S.append(P(rest, body, "Song", 10.5, W, indent=21))
                 in_verse = False
                 continue
             if in_verse and is_verse(p):

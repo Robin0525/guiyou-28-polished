@@ -151,7 +151,7 @@ python tools/style_distance.py source/ drafts/ polished/ --out docs/风格距离
 
 ## 下载
 
-- [**PDF（A5，401 页）**](https://github.com/Robin0525/guiyou-28-polished/releases/latest) —— 含目录、书签、页眉页码，字体已嵌入
+- [**PDF（A5，400 页）**](https://github.com/Robin0525/guiyou-28-polished/releases/latest) —— 含目录、书签、页眉页码，字体已嵌入
 - [**EPUB（0.4 MB）**](https://github.com/Robin0525/guiyou-28-polished/releases/latest) —— 带封面、目录、书签；正文衬线，诗词无衬线，批语朱色
 - [**纯文本 Markdown**](https://github.com/Robin0525/guiyou-28-polished/releases/latest) —— 二十八回＋附录一＋附录二合并版，便于检索
 
