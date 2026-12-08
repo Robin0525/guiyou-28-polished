@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-VERSION = "v261123.03"
+VERSION = "v261208.04"
 TITLE = "石头记（癸酉本）后二十八回"
 SUBTITLE = "按前八十回文风重写行文·润色本"
 URL = "https://github.com/Robin0525/guiyou-28-polished"
@@ -511,7 +511,7 @@ def build(out_path):
     <dc:title>%(title)s·%(sub)s</dc:title>
     <dc:creator id="cre1">何莉莉 发布；刘俊俊 整理（原稿）</dc:creator>
     <dc:language>zh-CN</dc:language>
-    <dc:date>2026-11-23</dc:date>
+    <dc:date>2026-12-08</dc:date>
     <dc:rights>CC BY-NC-SA 4.0（禁止商业使用）</dc:rights>
     <dc:description>《石头记》癸酉本后二十八回的润色本。回目、诗、词、批语一字未动，只按前八十回文风重写行文。</dc:description>
     <dc:source>石头记癸酉本（后二十八回）三周年纪念版·凡第六版</dc:source>

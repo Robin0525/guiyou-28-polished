@@ -8,7 +8,7 @@
 - 附录单列（附录一 批语摘录与版本备忘录、附录二 勘误与保留说明），不计入第百零八回。
 
 用法:
-    python tools/build_pdf.py --version v261123.03
+    python tools/build_pdf.py --version v261208.04
 """
 import argparse
 import glob
@@ -35,7 +35,7 @@ FONTS = {
     "Kai": (r"C:\Windows\Fonts\STKAITI.TTF", None),   # 楷体
 }
 
-VERSION = "v261123.03"
+VERSION = "v261208.04"
 TITLE = "石头记（癸酉本）后二十八回"
 SUBTITLE = "按前八十回文风重写行文·润色本"
 FRONT_PAGES = 4

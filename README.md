@@ -152,10 +152,12 @@ python tools/style_distance.py source/ drafts/ polished/ --out docs/风格距离
 ## 下载
 
 - [**PDF（A5，400 页）**](https://github.com/Robin0525/guiyou-28-polished/releases/latest) —— 含目录、书签、页眉页码，字体已嵌入
-- [**EPUB（0.4 MB）**](https://github.com/Robin0525/guiyou-28-polished/releases/latest) —— 带封面、目录、书签；正文衬线，诗词无衬线，批语朱色
-- [**纯文本 Markdown**](https://github.com/Robin0525/guiyou-28-polished/releases/latest) —— 二十八回＋附录一＋附录二合并版，便于检索
+- [**EPUB（419 KB）**](https://github.com/Robin0525/guiyou-28-polished/releases/latest) —— 带封面、目录、书签；正文衬线，诗词无衬线，批语朱色
+- [**纯文本 Markdown**](https://github.com/Robin0525/guiyou-28-polished/releases/tag/v261123.03) —— 二十八回＋附录一＋附录二合并版，便于检索（随 v261123.03 发布）
 
-最新版本：`v261123.03`。重新生成 PDF：`python tools/build_pdf.py`（需 reportlab 与系统宋体、黑体、隶书、楷体）。
+最新版本：`v261208.04`。此前为 `v261123.03`（401 页，PDF 有一处批语误着色，已被本版取代）。
+
+重新生成 PDF：`python tools/build_pdf.py`（需 reportlab 与系统宋体、黑体、隶书、楷体）。
 重新生成 EPUB：`python tools/build_epub.py`（需 Pillow；不内嵌字体，靠阅读器字体栈）。
 
 排版约定：正文宋体，诗词黑体，回目隶书，批语楷体着朱；标点避头尾（行首不放收尾标点，行尾不放起首标点）。
