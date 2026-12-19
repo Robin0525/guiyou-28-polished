@@ -17,19 +17,14 @@ RESIDUE = ["死翘翘", "老乡", "干活", "折腾", "闹腾", "搞定", "完�
            "竟然", "居然", "肯定", "反正", "一会儿", "问题", "情况"]
 
 
-def load_text(d):
-    out = []
-    for f in sorted(glob.glob(os.path.join(d, "ch*.md"))):
-        t = open(f, encoding="utf-8").read()
-        out.append(re.sub(r"^---[\s\S]*?---", "", t, count=1))
-    return "\n".join(out)
+from corpus import load_dir as load_text
 
 
 def metrics(text):
-    n = len(text)
+    n = len(text.replace("\n", ""))
     pc = {p: text.count(p) for p in PARTICLES}
     pt = sum(pc.values()) or 1
-    sents = [s for s in re.split(r"[。！？；]", text) if len(s.strip()) > 2]
+    sents = [s for s in re.split(r"[。！？；\n]", text) if len(s.strip()) > 2]
     return {
         "chars": n,
         "particles": pc,
@@ -39,7 +34,7 @@ def metrics(text):
         "yimian": round(text.count("一面") / n * 10000, 2),
         "jingran": text.count("竟然") + text.count("居然"),
         "single_zan": round((text.count("咱") - text.count("咱们")) / n * 10000, 2),
-        "avg_sent": round(statistics.mean(len(s) for s in sents), 2),
+        "avg_sent": round(statistics.mean(len(s.replace("\n", "")) for s in sents), 2),
         "residue": {w: text.count(w) for w in RESIDUE if text.count(w)},
     }
 

@@ -32,10 +32,8 @@ PAT = re.compile(r"([\u4e00-\u9fa5]{1,4})道[：:]“")
 
 def load(path):
     if os.path.isdir(path):
-        return "\n".join(
-            "\n".join(open(f, encoding="utf-8").read().split("\n")[1:])
-            for f in sorted(glob.glob(os.path.join(path, "h*.txt")))
-        )
+        from corpus import load_corpus
+        return load_corpus(path)[0]
     t = open(path, encoding="utf-8").read()
     return re.sub(r"^---[\s\S]*?---", "", t, count=1)
 

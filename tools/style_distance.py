@@ -26,10 +26,10 @@ def dev(a, b):
 
 
 def analyse(text, model):
-    n = len(text)
+    n = len(text.replace("\n", ""))
     L = model["layers"]
     sents = sentences(text)
-    lens = [len(s) for s in sents]
+    lens = [len(s.replace("\n", "")) for s in sents]
     spans, dchars = dialogue(text)
 
     fw = {w: per10k(text.count(w), n) for w in L["L1_function_words_per_10k"]}

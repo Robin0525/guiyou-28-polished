@@ -15,7 +15,7 @@ from corpus import cn2int, load_epub  # noqa: E402
 CN = "一二三四五六七八九十百"
 
 
-def strip_notes(text):
+def strip_notes(text, legacy=False):
     keep = []
     for line in text.split("\n"):
         s = line.strip()
@@ -28,7 +28,12 @@ def strip_notes(text):
         keep.append(s)
     out = "\n".join(keep)
     # 行内残留的注号 [12]
-    return re.sub(r"\[\d{1,3}\]", "", out)
+    out = re.sub(r"\[\d{1,3}\]", "", out)
+    if legacy:
+        return out
+    # 部分校记以一〇或一○编号；保留〔终身误〕等非数字曲牌。
+    from corpus import clean_reference
+    return clean_reference(out)
 
 
 def main():
@@ -54,7 +59,7 @@ def main():
     for n in sorted(best):
         body, title = best[n]
         body = re.sub(r"^第.*?回.*\n", "", body, count=1)
-        body = strip_notes(body)
+        body = strip_notes(body, legacy="--legacy" in sys.argv[3:])
         path = os.path.join(outdir, "h%03d.txt" % n)
         with open(path, "w", encoding="utf-8") as f:
             f.write(title + "\n\n" + body)

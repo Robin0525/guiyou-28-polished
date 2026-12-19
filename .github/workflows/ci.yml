@@ -29,8 +29,8 @@ jobs:
           import json
           a=json.load(open("data/baseline.json",encoding="utf-8"))
           b=json.load(open("/tmp/baseline.json",encoding="utf-8"))
-          assert a["chars"]==b["chars"], f"baseline 过期：{a['chars']} != {b['chars']}"
-          assert a["chars"]==590940, f"口径异常：{a['chars']}"
+          assert a==b, f"baseline 过期：{a['chars']} != {b['chars']}"
+          assert a["chars"]==568488, f"口径异常：{a['chars']}"
           print("baseline OK", a["chars"])
           PY
 

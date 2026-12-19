@@ -61,22 +61,34 @@ def front80(text, lo=1, hi=80):
     return "\n".join(best[k] for k in sorted(best)), len(best)
 
 
-def load_dir(d):
-    out = []
-    for f in sorted(glob.glob(os.path.join(d, "ch*.md"))):
-        t = open(f, encoding="utf-8").read()
-        out.append(re.sub(r"^---[\s\S]*?---", "", t, count=1))
-    return "\n".join(out)
+EXCLUDED = frozenset({64, 67})
+SCOPE = '前八十回去第64、67回（78回，十七十八合排）'
+NUMERIC_NOTE = r'〔[一二三四五六七八九十百〇零○]+〕'
+
+
+def clean_reference(text):
+    text = re.sub('^'+NUMERIC_NOTE+'.*$', '', text, flags=re.M)
+    return re.sub(NUMERIC_NOTE, '', text)
+
+
+def reference_units(d):
+    from pathlib import Path
+    paths = {p.name:p for p in Path(d).glob('h*.txt') if p.name not in {'h%03d.txt'%n for n in EXCLUDED}}
+    expected = {'h%03d.txt'%n for n in range(1,81) if n!=18 and n not in EXCLUDED}
+    if set(paths)!=expected:
+        raise ValueError('前八十回样本异常：'+str(sorted(expected ^ set(paths))))
+    for name in sorted(paths):
+        text = paths[name].read_text(encoding='utf8').partition('\n')[2]
+        yield re.sub(r'\s','',clean_reference(text))
 
 
 def load_corpus(d):
-    """读取 split_chapters.py 产出的分回正文（已剔注释与校记）。
+    units = list(reference_units(d))
+    return '\n'.join(units),len(units)
 
-    这是唯一的正文口径来源：753,918 字含 19.1% 注释，用它算基线会把
-    所有密度指标稀释，是不可用的。
-    """
-    out = []
-    for f in sorted(glob.glob(os.path.join(d, "h*.txt"))):
-        lines = open(f, encoding="utf-8").read().split("\n")
-        out.append("\n".join(lines[1:]))  # 首行是回目，不入正文
-    return "\n".join(out), len(out)
+
+def load_dir(d):
+    from pathlib import Path
+    from verify_protected import body, NOTE
+    return '\n'.join(re.sub(r'\s','',NOTE.sub('',body(f.read_text('utf8')).partition('\n')[2]))
+                     for f in sorted(Path(d).glob('ch*.md')))

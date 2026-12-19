@@ -2,6 +2,9 @@
 # -*- coding: utf-8 -*-
 """从 PDF 抽取癸酉本后 28 回，切分为单回 Markdown。
 
+【旧底本抽取器】原用于 2011 三周年 PDF；当前底本已换为蓝皮 2017，导入蓝皮请用
+tools/extract_blue_2017.py（本脚本保留作历史复现，输出头部仍写旧底本来历）。
+
 用法:
     python tools/extract.py <guiyou.pdf> source/
 

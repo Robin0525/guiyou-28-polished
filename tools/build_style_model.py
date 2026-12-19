@@ -69,12 +69,12 @@ def per10k(n, total):
 
 
 def sentences(text):
-    return [s for s in re.split(r"[。！？；]", text) if len(s.strip()) > 2]
+    return [s for s in re.split(r"[。！？；\n]", text) if len(s.strip()) > 2]
 
 
 def dialogue(text):
     spans = re.findall(r"“([^”]{1,400})”", text)
-    return spans, sum(len(s) for s in spans)
+    return spans, sum(len(s.replace("\n", "")) for s in spans)
 
 
 def main():
@@ -84,16 +84,14 @@ def main():
     epub, outdir = sys.argv[1], sys.argv[2]
     os.makedirs(outdir, exist_ok=True)
 
-    if os.path.isdir(epub):
-        text, nch = load_corpus(epub)
-        source_note = "corpus/ 分回正文（已剔注释与校记）"
-    else:
-        text, nch = front80(load_epub(epub))
-        source_note = "epub 原文（含注释，不推荐）"
-        print("警告：从 epub 直读会把 19.1% 注释算进正文，请改用 corpus/。")
+    from corpus import EXCLUDED, SCOPE, load_corpus
+    if not os.path.isdir(epub):
+        raise SystemExit('请先用 split_chapters.py 抽取分回正文，再传入目录。')
+    text, nch = load_corpus(epub)
+    source_note = 'corpus/ 排除第64、67回，去回目、数字注号与校记'
     n = len(text.replace("\n", ""))
     sents = sentences(text)
-    lens = [len(s) for s in sents]
+    lens = [len(s.replace("\n", "")) for s in sents]
     spans, dchars = dialogue(text)
 
     # L1 功能词
@@ -181,7 +179,7 @@ def main():
     model = {
         "meta": {
             "edition": "人民文学出版社《红楼梦》 中国艺术研究院红楼梦研究所校注（彩皮定本）",
-            "scope": "前八十回正文",
+            "scope": SCOPE, "excluded_chapters": sorted(EXCLUDED), "chapters": 78,
             "chars": n,
             "source": source_note,
             "chapter_units": nch,

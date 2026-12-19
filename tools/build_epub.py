@@ -22,7 +22,10 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-VERSION = "v261208.04"
+if __package__:
+    from .edition import VERSION, publication_date, book_parts, BOOK_TITLE, BOOK_ROW, rank_entries, SEC, INLINE, verse_indices
+else:
+    from edition import VERSION, publication_date, book_parts, BOOK_TITLE, BOOK_ROW, rank_entries, SEC, INLINE, verse_indices
 TITLE = "石头记（癸酉本）后二十八回"
 SUBTITLE = "按前八十回文风重写行文·润色本"
 URL = "https://github.com/Robin0525/guiyou-28-polished"
@@ -70,19 +73,14 @@ h1.ap .mu {
   font-size: 1.15em; letter-spacing: 0.04em;
 }
 
-/* 诗、词 */
-p.verse {
-  font-family: "SimHei", "黑体", "Heiti SC", "Noto Sans CJK SC", sans-serif;
-  text-indent: 0; margin: 0.15em 0 0.15em 2em;
-  font-size: 0.94em; line-height: 1.95; letter-spacing: 0.02em;
+/* 诗、词和正文中嵌入的韵文 */
+.poetry, p.verse, p.verse-label, .original-title, .sec3 {
+  font-family: "KaiTi", "Kaiti SC", "STKaiti", "楷体", serif;
 }
-p.verse-label {
-  font-family: "SimHei", "黑体", "Heiti SC", "Noto Sans CJK SC", sans-serif;
-  text-indent: 0; margin: 1.1em 0 0.4em 1em;
-  font-size: 0.88em; color: #555;
-}
-
+p.verse { text-indent: 0; margin: .15em 0 .15em 2em; line-height: 1.85; text-align:left; }
+p.verse-label { text-indent: 1em; margin: .6em 0 .25em; }
 /* 批语 */
+span.ink-note { font-family: "KaiTi", "STKaiti", "楷体", serif; color: #B00000; font-size: .9em; }
 p.crit {
   font-family: "Kaiti SC", "STKaiti", "KaiTi", "楷体", serif;
   text-indent: 0; margin: 0.6em 0.8em;
@@ -95,7 +93,8 @@ h2.qb-title {
   font-size: 0.95em; font-weight: normal; text-indent: 0;
   margin: 1.3em 0 0.4em 0;
 }
-p.qb-list { text-indent: 0; margin: 0 0 0.2em 1.4em; font-size: 0.95em; }
+p.qb-list { text-indent: 0; margin: 0 0 .2em; font-size: .95em; text-align: left; }
+.qb-cell { display: inline-block; white-space: nowrap; width: 8em; letter-spacing: normal; }
 
 /* 附录二的小节与条目 */
 h2.sec {
@@ -105,7 +104,11 @@ h2.sec {
 }
 h2.sec3 { font-size: 0.95em; font-weight: bold; color: #333;
           text-indent: 0; margin: 1.2em 0 0.5em 0; }
-p.item { text-indent: 0; margin: 0.35em 0 0.35em 1.5em; font-size: 0.94em; }
+p.item { margin: .35em 0 .35em 2em; text-indent: -2em; font-size: .96em; }
+p.original { margin: .45em 0 .45em 2.8em; text-indent: -2.8em; font-size: .91em; line-height:1.75; }
+h2, h3, .original-title, .verse-label { break-after:avoid; page-break-after:avoid; }
+.original-title, h3.sec3, h2.sec3 { font-size:1.1em; font-weight:normal; margin:1em 0 .35em; text-indent:0; }
+p { orphans:2; widows:2; line-break:strict; }
 
 /* 说明页 */
 h1.notes-t { font-size: 1.25em; font-weight: normal; margin: 0 0 1.2em 0; text-indent: 0; }
@@ -145,154 +148,50 @@ def esc(s):
 
 
 def load(path):
-    t = open(path, encoding="utf-8").read()
-    body = re.sub(r"^---[\s\S]*?---\s*", "", t, count=1).strip()
-    parts = [x.strip() for x in body.split("\n\n") if x.strip()]
+    parts = book_parts(path)
     return parts[0].lstrip("# ").strip(), parts[1:]
-
-
-def is_verse(s):
-    return len(s) <= 34 and s.endswith(("。", "？", "！")) and "，" in s
-
-
-def verse_like(p):
-    """整段是诗：按句切开后，每句不超过九字、句数不少于三。"""
-    segs = [x for x in re.split(r"(?<=[。！？])", p.replace("\n", "")) if x.strip()]
-    if len(segs) < 3:
-        return None
-    if any(len(re.sub(r"\s", "", x)) > 9 for x in segs):
-        return None
-    return [x.strip() for x in segs]
-
-
-def verse_block(p):
-    """整段以单换行分行的诗（如第八十八回回前诗）。"""
-    lines = [x.strip() for x in p.split("\n") if x.strip()]
-    if len(lines) < 2:
-        return None
-    for x in lines:
-        if len(x) > 18:
-            return None
-        if any(len(y) > 8 for y in re.split(r"[，、]", x.rstrip("。！？"))):
-            return None
-    return lines
-
-
-def poem_head(p):
-    """原稿把回前诗与紧随的正文并成一段时，切出前头的诗句。"""
-    flat = p.replace("\n", "")
-    segs = [x for x in re.split(r"(?<=[。！？])", flat) if x.strip()]
-    def looks_verse(s):
-        s = s.strip()
-        if len(s) > 18:
-            return False
-        return all(len(x) <= 8 for x in re.split(r"[，、]", s.rstrip("。！？")))
-
-    k = 0
-    while k < len(segs) and looks_verse(segs[k]):
-        k += 1
-    if 1 <= k < len(segs):
-        return [s.strip() for s in segs[:k]], "".join(segs[k:]).strip()
-    return None
-
-
-def split_leading_crit(p):
-    """剥出段首的批语（圆括号或方括号），返回 (批语列表, 余下正文)。"""
-    segs, i, n = [], 0, len(p)
-    while i < n and p[i] in "（[":
-        close = "）" if p[i] == "（" else "]"
-        j = p.find(close, i)
-        if j < 0:
-            break
-        segs.append(p[i:j + 1])
-        i = j + 1
-        while i < n and p[i] in " \u3000":
-            i += 1
-    return segs, p[i:].strip()
-
-
-QB = re.compile(r"^([“]?(?:-{2,}|—{1,2})金陵十二[^-—\n]+?-{2,})(.*)$", re.S)
-SEC_RE = re.compile(r"^第[一二三四五六七八九十百零]+回$")
 
 
 def render(paras, kind="ch"):
     """把段落列表转成 XHTML 片段。kind: ch（正文）/ ap（附录）"""
-    out, in_verse = [], False
-    for p in paras:
-        mq = QB.match(p)
-        if mq:
-            head, rest = mq.group(1), mq.group(2).strip()
-            quote = ""
-            if head.startswith("“"):
-                quote, head = "“", head[1:]
-            out.append('<h2 class="qb-title">%s</h2>' % esc(head))
-            for seg in (quote + rest).split("\n"):
-                if seg.strip():
-                    out.append('<p class="qb-list">%s</p>' % esc(seg.strip()))
-            in_verse = False
-            continue
-        if p.startswith(("诗云：", "词云：")):
-            out.append('<p class="verse-label">%s</p>' % esc(p))
-            in_verse = True
-            continue
-        if p.startswith("§"):
-            out.append('<h2 class="sec">%s</h2>' % esc(p.lstrip("§").strip()))
-            in_verse = False
-            continue
-        if p.startswith("·"):
-            out.append('<p class="item">%s</p>' % esc(p))
-            in_verse = False
-            continue
-        if kind == "ap":
-            if SEC_RE.match(p):
-                out.append('<h2 class="sec3">%s</h2>' % esc(p))
-            elif "版：" in p[:4]:
-                out.append('<p class="item">%s</p>' % esc(p))
-            else:
-                out.append('<p>%s</p>' % esc(p))
-            in_verse = False
-            continue
-        if p == "（全书完）":
-            out.append('<p class="end">（全书完）</p>')
-            in_verse = False
-            continue
-        if p.startswith(("（", "[")):
-            segs, rest = split_leading_crit(p)
-            for s in segs:
-                out.append('<p class="crit">%s</p>' % esc(s))
-            if rest:
-                vl = verse_like(rest) if in_verse else None
-                if vl:
-                    for line in vl:
-                        out.append('<p class="verse">%s</p>' % esc(line))
-                else:
-                    out.append('<p>%s</p>' % esc(rest))
-            in_verse = False
-            continue
-        if in_verse:
-            vb = verse_block(p)
-            if vb:
-                for line in vb:
-                    out.append('<p class="verse">%s</p>' % esc(line))
-                continue
-            if is_verse(p) and len(p) <= 34:
-                out.append('<p class="verse">%s</p>' % esc(p))
-                continue
-            vl = verse_like(p)
-            if vl:                                  # 十独吟一类整段连排的诗
-                for line in vl:
-                    out.append('<p class="verse">%s</p>' % esc(line))
-                continue
-            ph = poem_head(p)                       # 诗与正文并在一段
-            if ph:
-                for line in ph[0]:
-                    out.append('<p class="verse">%s</p>' % esc(line))
-                if ph[1]:
-                    out.append('<p>%s</p>' % esc(ph[1]))
-                in_verse = False
-                continue
-        in_verse = False
-        out.append('<p>%s</p>' % esc(p))
+    out = []
+    verses = verse_indices(paras) if kind=='ch' else set()
+    for i,p in enumerate(paras):
+        tag,cls = 'p',''
+        if p == '蓝皮本原注':
+            tag,cls = 'h2','original-title'
+        elif p.startswith('〔'):
+            cls='original'
+        elif kind=='ap':
+            if p.startswith('§（'):
+                tag,cls,p='h3','sec3',p[1:]
+            elif p.startswith('§'):
+                tag,cls,p='h2','sec',p[1:]
+            elif SEC.fullmatch(p):
+                tag,cls='h2','sec3'
+            elif p.startswith('·') or re.match(r'^（[0-9]+）',p):
+                cls='item'
+            elif p.startswith('癸酉本石头记前八十回'):
+                cls='original-title'
+        elif p.startswith('【'):
+            cls='crit'
+        elif BOOK_TITLE.fullmatch(p):
+            tag,cls='h2','qb-title'
+        elif BOOK_ROW.match(p):
+            cls='qb-list'
+        elif p.startswith(('诗云：','词云：')):
+            cls='verse-label'
+        elif i in verses:
+            cls='verse'
+        elif p=='（全书完）':
+            cls='end'
+        text = esc(p).replace('\n','<br/>')
+        if cls == 'qb-list':
+            text = ''.join('<span class="qb-cell">'+esc(cell)+'</span>' for cell in rank_entries(p))
+        if not cls and kind=='ch':
+            text=INLINE.sub(lambda m:('<span class="ink-note">' if m[0].startswith('【') else '<span class="poetry">')+m[0]+'</span>',text)
+        attr = f' class="{cls}"' if cls else ''
+        out.append(f'<{tag}{attr}>{text}</{tag}>')
     return "\n".join(out)
 
 
@@ -310,6 +209,23 @@ def page(title, body, etype="chapter", cls="", lang="zh-CN"):
 </body>
 </html>
 """ % {"lang": lang, "title": esc(title), "cls": (' class="%s"' % cls) if cls else "", "body": body}
+
+
+def link_notes(body, chapter):
+    if __package__:
+        from .blue_notes import note_links
+    else:
+        from blue_notes import note_links
+    marker = '<h2 class="original-title">'
+    if marker not in body:
+        return body
+    main, notes = body.split(marker, 1)
+    for number, phrase, label in note_links(chapter, re.findall(r'<p class="original">([^<]+)</p>', notes)):
+        if main.count(phrase) != 1:
+            raise ValueError((chapter, number, phrase))
+        main = main.replace(phrase, f'<a id="ref-{number}" href="#note-{number}">{phrase}</a>')
+        notes = notes.replace('>'+label, f'><a id="note-{number}" href="#ref-{number}">{label}</a>', 1)
+    return main + marker + notes
 
 
 def china_title(t):
@@ -331,7 +247,7 @@ def ap_title(t):
         esc(no), esc(mu))
 
 
-def build_cover(path):
+def build_cover(path, version):
     W, H = 1400, 2000
     img = Image.new("RGB", (W, H), "#F7F3EA")
     d = ImageDraw.Draw(img)
@@ -358,13 +274,14 @@ def build_cover(path):
     center("按前八十回文风重写行文", 900, f_sm)
     center("润 色 本", 1010, ImageFont.truetype(F_TITLE, 92, index=0))
     center("正文二十八回　附录二种", 1420, f_xs, "#555")
-    center(VERSION, 1490, f_xs, "#777")
-    center("回目·诗·词·批语 一字未动", 1690, f_xs, "#666")
+    center(version, 1490, f_xs, "#777")
+    center("个人研究校样 · 不供传播", 1690, f_xs, "#666")
 
     img.save(path, "JPEG", quality=92)
 
 
-def build(out_path):
+def build(out_path, version=VERSION):
+    date = publication_date(version)
     chs = []
     for f in sorted(glob.glob(os.path.join(ROOT, "polished/ch*.md"))):
         chs.append((os.path.splitext(os.path.basename(f))[0],) + load(f))
@@ -375,7 +292,7 @@ def build(out_path):
     tmp = os.path.join(ROOT, ".work")
     os.makedirs(tmp, exist_ok=True)
     cover_jpg = os.path.join(tmp, "epub-cover.jpg")
-    build_cover(cover_jpg)
+    build_cover(cover_jpg, version)
 
     files = {}          # 包内路径 -> bytes
 
@@ -391,29 +308,27 @@ def build(out_path):
         "书名", """<div class="tp">
   <p class="t1">石头记</p>
   <p class="t2">癸酉本·后二十八回　润色本</p>
-  <p class="t3">原稿：石头记癸酉本（后二十八回）三周年纪念版·凡第六版<br/>
-发布 何莉莉　整理 刘俊俊　2011-09-22</p>
+  <p class="t3">原稿：癸酉本石头记后28回（2017 当代世界出版社 典藏版）<br/>
+整理 金俊俊　何玄鹤</p>
   <p class="t4">%s<br/>%s</p>
-</div>""" % (esc(VERSION), esc(URL)),
+</div>""" % (esc(version), "个人研究校样"),
     ).encode("utf-8")
 
     notes = [
         ("p", "一、本书是《石头记》癸酉本后二十八回的润色本。原稿的回目、诗、词、批语一字未动，"
               "所改者仅为行文——句法、词汇、标点，按人民文学出版社《红楼梦》前八十回"
-              "（中国艺术研究院红楼梦研究所校注本）的语言统计特征重写。"),
-        ("p", "二、原稿的文字问题不代为遮掩：回目中的错字（如「行狭义」「大瘐岭」）、"
-              "批语中的误植（如「如梗在喉」）、回前诗不合近体诗格律，均按原样保留，"
-              "逐条说明见附录二《勘误与保留说明》。"),
-        ("p", "三、原稿并非曹雪芹手笔，其真伪与来源在学界有争议。本书只处理语言，"
+              "（中国艺术研究院红楼梦研究所校注本）润色。文风统计排除第六十四、六十七回。"),
+        ("p", "二、原稿的文字问题不代为遮掩：回目中的生造词（如「孤倔王孙」「淡后事今生」）、"
+              "残诗缺字与脱漏（如第八十七回仅存残句、第八十五回脱漏一联）、"
+              "回前诗多首不谐平仄，均按原样保留，逐条说明见附录二《勘误与保留说明》。"),
+        ("p", "三、原稿的作者与来源尚有争议。本书只处理语言，"
               "不主张任何考证结论；以本书作为「曹雪芹原文」或红学证据的引用，均属误用。"),
-        ("p", "四、正文中少量原稿误植已改正（如「丫鬓」改「丫鬟」、「阂府」改「阖府」），"
+        ("p", "四、正文中少量原稿误植已改正（如「阂府」改「阖府」、「强吞虎咽」改「狼吞虎咽」），"
               "原稿与改后对照亦见附录二。"),
-        ("p", "五、正文后附《前八十回批语摘录与版本备忘录》，系原稿编者所附，"
+        ("p", "五、正文后附《前八十回批语摘录》，系 2017 年蓝皮原书所附，"
               "不属第百零八回正文，单列为附录一。附录内原文与批语混排，不另标色。"),
-        ("p", "六、本书文本以 CC BY-NC-SA 4.0 发布，禁止商业使用。"),
-        ("p", "七、本书的校订底稿、逐回校订记录与核验工具，均开源发布在下列地址："),
-        ("url", URL),
-        ("p", "发现讹误、异文或体例问题，欢迎在仓库中提出，以便后续版本修订。"),
+        ("p", "六、各回末的蓝皮本原注保留原序号。序号后列底本定位词，再列原注。正文或经润色，字面未必与定位词相同。"),
+        ("p", "七、本册为个人研究校样。底本、整理、注释及所引文字的权利归相应权利人。未经许可，请勿上传或转发。"),
     ]
     nb = ['<h1 class="notes-t">几点说明</h1>']
     for kind, t in notes:
@@ -438,7 +353,7 @@ def build(out_path):
     nav_ch, nav_ap = [], []
     for cid, title, paras in chs:
         fn = cid + ".xhtml"
-        files["OEBPS/" + fn] = page(title, china_title(title) + "\n" + render(paras)).encode("utf-8")
+        files["OEBPS/" + fn] = page(title, link_notes(china_title(title) + "\n" + render(paras), int(cid[2:]))).encode("utf-8")
         add(cid, fn, "application/xhtml+xml", None, "yes")
         nav_ch.append((title, fn))
 
@@ -485,7 +400,7 @@ def build(out_path):
 %(pts)s
   </navMap>
 </ncx>
-""" % {"ver": VERSION, "title": esc(TITLE), "pts": "\n".join(pts)}
+""" % {"ver": version, "title": esc(TITLE), "pts": "\n".join(pts)}
     files["OEBPS/toc.ncx"] = ncx.encode("utf-8")
     add("ncx", "toc.ncx", "application/x-dtbncx+xml")
 
@@ -509,12 +424,12 @@ def build(out_path):
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="uid">guiyou-28-polished-%(ver)s</dc:identifier>
     <dc:title>%(title)s·%(sub)s</dc:title>
-    <dc:creator id="cre1">何莉莉 发布；刘俊俊 整理（原稿）</dc:creator>
+    <dc:creator id="cre1">金俊俊、何玄鹤 编（原稿）；个人研究校样</dc:creator>
     <dc:language>zh-CN</dc:language>
-    <dc:date>2026-12-08</dc:date>
-    <dc:rights>CC BY-NC-SA 4.0（禁止商业使用）</dc:rights>
+    %(date)s
+    <dc:rights>个人研究校样，第三方内容不授予再传播许可</dc:rights>
     <dc:description>《石头记》癸酉本后二十八回的润色本。回目、诗、词、批语一字未动，只按前八十回文风重写行文。</dc:description>
-    <dc:source>石头记癸酉本（后二十八回）三周年纪念版·凡第六版</dc:source>
+    <dc:source>癸酉本石头记后28回（2017 当代世界出版社 典藏版，金俊俊、何玄鹤编）</dc:source>
     <meta property="dcterms:modified">%(now)s</meta>
     <meta name="cover" content="cover-img"/>
   </metadata>
@@ -530,7 +445,8 @@ def build(out_path):
     <reference type="text" href="ch081.xhtml" title="正文"/>
   </guide>
 </package>
-""" % {"ver": VERSION, "title": esc(TITLE), "sub": esc(SUBTITLE), "now": now,
+""" % {"ver": version, "title": esc(TITLE), "sub": esc(SUBTITLE), "now": now,
+       "date": f"<dc:date>{date}</dc:date>" if date else "",
        "man": "\n".join(man), "spine": "\n".join(sp)}
     files["OEBPS/content.opf"] = opf.encode("utf-8")
 
@@ -561,7 +477,7 @@ def verify(path):
     assert z.read("mimetype") == b"application/epub+zip"
     bad = []
     for n in z.namelist():
-        if n.endswith((".xhtml", ".opf", ".xml")):
+        if n.endswith((".xhtml", ".opf", ".ncx", ".xml")):
             try:
                 ET.fromstring(z.read(n))
             except Exception as e:
@@ -581,10 +497,14 @@ def verify(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=os.path.join(
-        ROOT, "dist", "guiyou-28-polished-%s.epub" % VERSION))
+    ap.add_argument("--out")
+    ap.add_argument("--version", default=VERSION)
     a = ap.parse_args()
-    p = build(a.out)
+    publication_date(a.version)
+    if not a.out:
+        a.out = os.path.join(ROOT, "dist", f"guiyou-28-polished-{a.version}.epub")
+    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
+    p = build(a.out, a.version)
     n_items, n_spine, n_files = verify(p)
     print("生成 %s（%.1f MB）manifest %d 项，spine %d 项，包内 %d 个文件"
           % (p, os.path.getsize(p) / 1048576, n_items, n_spine, n_files))

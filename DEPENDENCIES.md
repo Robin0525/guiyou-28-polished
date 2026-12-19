@@ -13,7 +13,11 @@ python tools/style_distance.py source/ drafts/ polished/
 python -m unittest discover -s tests -v
 ```
 
-## 唯一的外部依赖：`extract.py`
+## 生成与核验电子书
+
+`python -m pip install -r requirements.txt` 安装 ReportLab（PDF）、Pillow（EPUB 封面）和 PyMuPDF（成品回读）。构建使用 Windows 系统宋体、黑体、隶书、楷体。两种脚本均接受 `--version`，默认使用 `tools/edition.py` 中的候选号。`python tools/verify_edition.py V0.5-rc4` 核对两个文件及冻结稿并生成 `.work/v05/V0.5-rc4-proof.png`。
+
+## 旧版抽取：`extract.py`
 
 只有从 PDF 抽取原文那一步需要外部 CLI `workbuddy-pdf`（不在本仓库内提供）：
 
@@ -34,10 +38,8 @@ python tools/split_chapters.py "红楼梦.epub" corpus/
 
 **`corpus/` 已提交**，正常使用不必重跑。
 
-## 口径警告
+## 取样与本地原注
 
-**不要从 epub 直读算基线。** epub 全文 753,918 字里 19.1% 是校注与校记（`〔一〕……从蒙府本改` 这类现代学术文字），会把 `便`、`一面`、语气词等所有密度指标稀释，阈值系统性偏松。
+不要直接统计整本 EPUB。保留 79 份分回文件作对照；模型清理数字校记并按回号排除 64、67，17、18 合排。主基线 78 回、77 文件、568,488 字符。复算见 `python tools/recheck_style.py` 和 [复核说明](docs/V0.5基线复核.md)。不要把本地语料包上传。
 
-`build_baseline.py` 与 `build_style_model.py` 现在只接受 `corpus/` 目录；传 epub 会打印警告并产出不可用结果。
-
-正确口径：**590,940 字**（前八十回正文，不含注释、校记、换行符；第十七、十八回按底本合为一回，故 79 个回次文件对应 80 回）。
+构建前运行 `python tools/blue_notes.py "本地蓝皮.epub"`，按注号配对 20 回 37 条原注，写入 `.work/v05/rc2/blue-notes.json`。缺文件时停止构建，避免悄悄漏注。校样、原注与底稿仅供本地复核。

@@ -34,13 +34,27 @@ class TestBaselineConsistency(unittest.TestCase):
             self.m = json.load(f)
 
     def test_chars_match_corpus(self):
-        corpus, nch = 0, 0
-        for f in sorted(glob.glob(os.path.join(ROOT, "corpus/h*.txt"))):
-            lines = read(f).split("\n")
-            corpus += len("\n".join(lines[1:]).replace("\n", ""))
-            nch += 1
-        self.assertEqual(self.b["chars"], corpus, "baseline 字数与 corpus 不一致")
-        self.assertEqual(nch, 79, "corpus 应为 79 个回次文件（第十七、十八合回）")
+        from corpus import load_corpus
+        text, units = load_corpus(os.path.join(ROOT,'corpus'))
+        self.assertEqual(units, 77)
+        self.assertEqual(len(text.replace('\n','')), 568488)
+        for meta in (self.b, self.m['meta']):
+            self.assertEqual(meta['excluded_chapters'], [64,67])
+            self.assertEqual((meta['chapters'],meta['chapter_units'],meta['chars']),(78,77,568488))
+
+    def test_exclusions_are_by_chapter_number(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from corpus import load_corpus
+        with TemporaryDirectory() as d:
+            for n in range(1,81):
+                if n!=18:
+                    (Path(d)/f'h{n:03}.txt').write_text(f'回目\n第{n}回〔一〇〕\n〔二○〕测试校记',encoding='utf8')
+            text,_=load_corpus(d)
+            self.assertEqual(text.splitlines(), [f'第{n}回' for n in range(1,81) if n not in (18,64,67)])
+            (Path(d)/'h066.txt').unlink()
+            with self.assertRaises(ValueError):
+                load_corpus(d)
 
     def test_two_json_same_chars(self):
         self.assertEqual(
@@ -171,8 +185,8 @@ class TestProtectedText(unittest.TestCase):
     def test_all_protected_blocks_intact(self):
         import subprocess
         r = subprocess.run(
-            [sys.executable, os.path.join(ROOT, "tools", "verify_protected.py")],
-            capture_output=True, text=True, cwd=ROOT,
+            [sys.executable, "-X", "utf8", os.path.join(ROOT, "tools", "verify_protected.py")],
+            capture_output=True, encoding="utf8", cwd=ROOT,
         )
         self.assertEqual(
             r.returncode, 0,

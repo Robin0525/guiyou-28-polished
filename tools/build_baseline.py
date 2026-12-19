@@ -4,7 +4,6 @@
 
 用法:
     python tools/build_baseline.py corpus/ data/baseline.json        # 推荐：已剔注释
-    python tools/build_baseline.py <hongloumeng.epub> data/baseline.json  # 旧法，含注释，勿用
 
 产出 JSON 供 polish.py / check_style.py 读取，指标口径见 docs/METHOD.md。
 """
@@ -70,8 +69,8 @@ def front80(text):
 
 
 def sent_len(text):
-    sents = [s for s in re.split(r"[。！？；]", text) if len(s.strip()) > 2]
-    return statistics.mean(len(s) for s in sents)
+    sents = [s for s in re.split(r"[。！？；\n]", text) if len(s.strip()) > 2]
+    return statistics.mean(len(s.replace("\n", "")) for s in sents)
 
 
 def main():
@@ -79,14 +78,11 @@ def main():
         print(__doc__)
         sys.exit(1)
     src, out = sys.argv[1], sys.argv[2]
-    if os.path.isdir(src):
-        from corpus import load_corpus
-        text, nch = load_corpus(src)
-        source_note = "corpus/ 分回正文（已剔注释与校记）"
-    else:
-        text, nch = front80(load_epub(src))
-        source_note = "epub 原文（含注释，密度指标会被稀释，不推荐）"
-        print("警告：从 epub 直读会把 19.1%% 注释算进正文，密度指标系统性偏低。请改用 corpus/。")
+    from corpus import EXCLUDED, SCOPE, load_corpus
+    if not os.path.isdir(src):
+        raise SystemExit('请先用 split_chapters.py 抽取分回正文，再传入目录。')
+    text, nch = load_corpus(src)
+    source_note = 'corpus/ 排除第64、67回，去回目、数字注号与校记'
     total = len(text.replace("\n", ""))  # 口径：不含换行符，与文档一致
 
     def rate(word):
@@ -98,7 +94,7 @@ def main():
 
     baseline = {
         "edition": "人民文学出版社《红楼梦》 中国艺术研究院红楼梦研究所校注（彩皮定本）",
-        "scope": "前八十回正文",
+        "scope": SCOPE, "excluded_chapters": sorted(EXCLUDED), "chapters": 78,
         "source": source_note,
         "chapter_units": nch,
         "chars": total,

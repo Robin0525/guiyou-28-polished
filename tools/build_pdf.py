@@ -3,12 +3,12 @@
 """把 polished/ 的二十八回与附录合排成一本书，输出 A5 PDF。
 
 排版约定：
-- 正文宋体，诗词黑体，回目隶书，批语楷体朱色；
+- 正文宋体，诗词楷体，回目隶书，批语楷体朱色；
 - 标点避头尾（行首不放收尾标点，行尾不放起首标点），逐行手工断；
-- 附录单列（附录一 批语摘录与版本备忘录、附录二 勘误与保留说明），不计入第百零八回。
+- 附录单列（附录一 前八十回批语摘录、附录二 勘误与保留说明），不计入第百零八回。
 
 用法:
-    python tools/build_pdf.py --version v261208.04
+    python tools/build_pdf.py --version V0.5-rc1
 """
 import argparse
 import glob
@@ -35,7 +35,10 @@ FONTS = {
     "Kai": (r"C:\Windows\Fonts\STKAITI.TTF", None),   # 楷体
 }
 
-VERSION = "v261208.04"
+if __package__:
+    from .edition import VERSION, publication_date, book_parts, BOOK_TITLE, BOOK_ROW, rank_entries, SEC, INLINE, verse_indices
+else:
+    from edition import VERSION, publication_date, book_parts, BOOK_TITLE, BOOK_ROW, rank_entries, SEC, INLINE, verse_indices
 TITLE = "石头记（癸酉本）后二十八回"
 SUBTITLE = "按前八十回文风重写行文·润色本"
 FRONT_PAGES = 4
@@ -71,6 +74,10 @@ def _tokens(text):
             toks.append(tok)
 
     while i < n:
+        if text.startswith(('——','……'), i):
+            push(text[i:i+2])
+            i += 2
+            continue
         if text[i] in ASCII:                 # 网址与西文：整串作一个单元
             j = i + 1
             while j < n and text[j] in ASCII:
@@ -93,7 +100,7 @@ def _tokens(text):
 
 def wrap_cjk(text, width, font, size, indent=0.0):
     """按不可分单元断行：标点不起行、开引号不收行。"""
-    lines, cur, w = [], "", indent
+    lines, cur, w = [], "", 0.0
     limit = width - indent - 1.5 if indent else width - 1.5
     for tk in _tokens(text):
         tw = pdfmetrics.stringWidth(tk, font, size)
@@ -114,14 +121,14 @@ def is_verse(s):
 
 
 def split_leading_crit(p):
-    """剥出段首的批语（圆括号或方括号），返回 (批语列表, 余下正文)。
+    """剥出段首的批语（圆括号、方括号或【】），返回 (批语列表, 余下正文)。
 
     原稿有「（应第一回脂批……）两个吟罢……」这类批语与正文挤在一段的写法，
     整段标朱会把正文也染红，故按括号切开分别排。
     """
     segs, i, n = [], 0, len(p)
-    while i < n and p[i] in "（[":
-        close = "）" if p[i] == "（" else "]"
+    while i < n and p[i] in "（[【":
+        close = "）" if p[i] == "（" else ("]" if p[i] == "[" else "】")
         j = p.find(close, i)
         if j < 0:
             break
@@ -133,9 +140,7 @@ def split_leading_crit(p):
 
 
 def load_md(path):
-    t = open(path, encoding="utf-8").read()
-    body = re.sub(r"^---[\s\S]*?---\s*", "", t, count=1).strip()
-    return [x.strip() for x in body.split("\n\n") if x.strip()]
+    return book_parts(path)
 
 
 def load_book():
@@ -195,23 +200,71 @@ class Book(BaseDocTemplate):
         canv.restoreState()
 
 
+from reportlab.platypus import Flowable
+
+
+class RankRow(Flowable):
+    # Keep each four-entry row together. Draw at fixed advances, independent of space glyph widths.
+    def __init__(self, text):
+        super().__init__()
+        self.cells = rank_entries(text)
+        self.height = 17
+
+    def wrap(self, availWidth, availHeight):
+        self.width = availWidth
+        return self.width, self.height
+
+    def draw(self):
+        size = min(9.0, self.width / 32)
+        x = (self.width - 32*size) / 2
+        self.canv.setFont('Song', size)
+        for i, cell in enumerate(self.cells):
+            for j, ch in enumerate(cell):
+                if ch != '　':
+                    self.canv.drawString(x + (8*i+j)*size, 5, ch)
+
+
 def _build(out_path, version, toc_entries, front=0):
     register_fonts()
     chs, apps = load_book()
 
     def P(text, style, font, size, width, indent=0.0):
+        if re.match(r"^\S　\S——", text):
+            # ReportLab splits on ideographic spaces. Keep the em as an explicit advance.
+            from reportlab.pdfbase.pdfmetrics import stringWidth
+            gap_size = size / stringWidth('\u00a0',font,1)
+            lines = wrap_cjk(text.replace('　','名',1),width,font,size,indent)
+            html = '<br/>'.join(esc(line) for line in lines)
+            return Paragraph(html[:1]+f'<font size="{gap_size}">&#160;</font>'+html[2:],style)
         text = text.replace(" ", "\u00a0")      # 空格不参与断行
-        lines = wrap_cjk(text, width, font, size, indent)
-        return Paragraph("<br/>".join(esc(x) for x in lines), style)
+        lines = [line for part in text.splitlines()
+                 for line in wrap_cjk(part, width, font, size, indent)]
+        def styled(line, start):
+            if style.name != 'Body':
+                return esc(line)
+            chunks, cursor = [], 0
+            for match in INLINE.finditer(text):
+                a,b = max(0,match.start()-start), min(len(line),match.end()-start)
+                if a < b:
+                    tag = '<font name="Kai" color="#B00000">' if match[0].startswith('【') else '<font name="Kai">'
+                    chunks.extend([esc(line[cursor:a]), tag+esc(line[a:b])+'</font>'])
+                    cursor=b
+            return ''.join(chunks)+esc(line[cursor:])
+        offsets, cursor = [], 0
+        for line in lines:
+            cursor=text.index(line,cursor)
+            offsets.append(styled(line,cursor))
+            cursor+=len(line)
+        return Paragraph('<br/>'.join(offsets),style)
 
     W = A5[0] - 40 * mm
 
     body = ParagraphStyle("Body", fontName="Song", fontSize=10.5, leading=18.5,
                           firstLineIndent=21, alignment=TA_JUSTIFY, wordWrap=None,
                           spaceAfter=2)
-    verse = ParagraphStyle("Verse", fontName="Hei", fontSize=10, leading=16.5,
+    verse = ParagraphStyle("Verse", fontName="Kai", fontSize=10, leading=16.5,
                            leftIndent=24, wordWrap=None)
-    verse_label = ParagraphStyle("VerseLabel", fontName="Hei", fontSize=9.5, leading=16,
+    verse_label = ParagraphStyle("VerseLabel", fontName="Kai", fontSize=9.5, leading=16,
                                  spaceBefore=6, spaceAfter=4, wordWrap=None)
     crit = ParagraphStyle("Crit", fontName="Kai", fontSize=9, leading=15,
                           leftIndent=12, rightIndent=12, wordWrap=None,
@@ -223,15 +276,13 @@ def _build(out_path, version, toc_entries, front=0):
     ch_mu_last = ParagraphStyle("ChapterMuLast", parent=ch_mu, spaceAfter=22)
     qb_title = ParagraphStyle("QBTitle", fontName="Hei", fontSize=9.5, leading=16,
                               spaceBefore=7, spaceAfter=3)
-    qb_list = ParagraphStyle("QBList", fontName="Song", fontSize=10, leading=17,
-                             leftIndent=12, rightIndent=6, wordWrap=None)
     toc1 = ParagraphStyle("TOC1", fontName="Song", fontSize=9, leading=15, wordWrap=None)
     toc2 = ParagraphStyle("TOC2", parent=toc1, alignment=2)
     toc_title = ParagraphStyle("TOCTitle", fontName="Li", fontSize=17, leading=30,
                                alignment=TA_CENTER, spaceAfter=14)
     note = ParagraphStyle("Note", fontName="Song", fontSize=9.5, leading=17,
                           alignment=TA_JUSTIFY, wordWrap=None, spaceAfter=6)
-    ap_body = ParagraphStyle("ApBody", fontName="Song", fontSize=10.5, leading=17.6,
+    ap_body = ParagraphStyle("ApBody", fontName="Song", fontSize=10.5, leading=17.2,
                              firstLineIndent=21, alignment=TA_JUSTIFY, wordWrap=None,
                              spaceAfter=1.5)
     ap_sec = ParagraphStyle("ApSec", fontName="Hei", fontSize=10, leading=16.5,
@@ -245,14 +296,21 @@ def _build(out_path, version, toc_entries, front=0):
                             leftIndent=21, rightIndent=0, wordWrap=None, spaceAfter=6)
 
     for st in (body, verse, verse_label, crit, ch_no, ch_mu, ch_mu_last,
-               qb_title, qb_list, toc1, toc2, toc_title, note, ap_sec, ap_item,
+               qb_title, toc1, toc2, toc_title, note, ap_sec, ap_item,
                url_st, ap_body, end_mark):
+        st.allowWidows = st.allowOrphans = 0
         st.splitLongWords = 0          # 行已手工断好，禁止 reportlab 二次切
 
+    ap_sub = ParagraphStyle('ApSub', parent=ap_sec, fontName='Kai',fontSize=11,leading=19,spaceBefore=10,spaceAfter=4)
+    ap_sec.fontSize, ap_sec.leading, ap_sec.spaceBefore = 11, 20, 12
+    ap_item.firstLineIndent, ap_item.leftIndent, ap_item.spaceAfter = -18, 18, 3
+    foot = ParagraphStyle('Original',parent=ap_item,fontSize=9,leading=15.5,textColor='#403a35',leftIndent=24,firstLineIndent=-24)
+    for st in (ap_sub,ap_sec,verse_label,qb_title):
+        st.keepWithNext=1
     doc = Book(out_path, pagesize=A5,
                leftMargin=20 * mm, rightMargin=20 * mm,
                topMargin=22 * mm, bottomMargin=20 * mm,
-               title=TITLE, author="何莉莉 发布／刘俊俊 整理（原稿）",
+               title=TITLE, author="金俊俊 何玄鹤 整理（原稿）；个人研究校样",
                subject=SUBTITLE, creator="guiyou-28-polished " + version)
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="normal")
     doc.addPageTemplates([
@@ -268,8 +326,8 @@ def _build(out_path, version, toc_entries, front=0):
     S.append(Paragraph(SUBTITLE, ParagraphStyle("T2", fontName="Kai", fontSize=12,
                                                 leading=20, alignment=TA_CENTER)))
     S.append(Spacer(1, 48 * mm))
-    for line in ["原稿：石头记癸酉本（后二十八回）三周年纪念版·凡第六版",
-                 "发布 何莉莉　整理 刘俊俊　2011-09-22"]:
+    for line in ["原稿：癸酉本石头记后28回（2017 当代世界出版社 典藏版）",
+                 "整理 金俊俊　何玄鹤"]:
         S.append(Paragraph(line, ParagraphStyle("T3", fontName="Kai", fontSize=9,
                                                 leading=16, alignment=TA_CENTER,
                                                 textColor="#555555")))
@@ -283,20 +341,18 @@ def _build(out_path, version, toc_entries, front=0):
     notes = [
         ("p", "一、本书是《石头记》癸酉本后二十八回的润色本。原稿的回目、诗、词、批语一字未动，"
               "所改者仅为行文——句法、词汇、标点，按人民文学出版社《红楼梦》前八十回"
-              "（中国艺术研究院红楼梦研究所校注本）的语言统计特征重写。"),
-        ("p", "二、原稿的文字问题不代为遮掩：回目中的错字（如「行狭义」「大瘐岭」）、"
-              "批语中的误植（如「如梗在喉」）、回前诗不合近体诗格律，均按原样保留，"
-              "逐条说明见附录二《勘误与保留说明》。"),
-        ("p", "三、原稿并非曹雪芹手笔，其真伪与来源在学界有争议。本书只处理语言，"
+              "（中国艺术研究院红楼梦研究所校注本）润色。文风统计排除第六十四、六十七回。"),
+        ("p", "二、原稿的文字问题不代为遮掩：回目中的生造词（如「孤倔王孙」「淡后事今生」）、"
+              "残诗缺字与脱漏（如第八十七回仅存残句、第八十五回脱漏一联）、"
+              "回前诗多首不谐平仄，均按原样保留，逐条说明见附录二《勘误与保留说明》。"),
+        ("p", "三、原稿的作者与来源尚有争议。本书只处理语言，"
               "不主张任何考证结论；以本书作为「曹雪芹原文」或红学证据的引用，均属误用。"),
-        ("p", "四、正文中少量原稿误植已改正（如「丫鬓」改「丫鬟」、「阂府」改「阖府」），"
+        ("p", "四、正文中少量原稿误植已改正（如「阂府」改「阖府」、「强吞虎咽」改「狼吞虎咽」），"
               "原稿与改后对照亦见附录二。"),
-        ("p", "五、正文后附《前八十回批语摘录与版本备忘录》，系原稿编者所附，"
+        ("p", "五、正文后附《前八十回批语摘录》，系 2017 年蓝皮原书所附，"
               "不属第百零八回正文，单列为附录一。附录内原文与批语混排，不另标色。"),
-        ("p", "六、本书文本以 CC BY-NC-SA 4.0 发布，禁止商业使用。"),
-        ("p", "七、本书的校订底稿、逐回校订记录与核验工具，均开源发布在下列地址："),
-        ("url", "https://github.com/Robin0525/guiyou-28-polished"),
-        ("p", "发现讹误、异文或体例问题，欢迎在仓库中提出，以便后续版本修订。"),
+        ("p", "六、各回末的蓝皮本原注保留原序号。序号后列底本定位词，再列原注。正文或经润色，字面未必与定位词相同。"),
+        ("p", "七、本册为个人研究校样。底本、整理、注释及所引文字的权利归相应权利人。未经许可，请勿上传或转发。"),
     ]
     for kind, t in notes:
         if kind == "url":
@@ -321,18 +377,27 @@ def _build(out_path, version, toc_entries, front=0):
     S.append(NextPageTemplate("main"))
     S.append(PageBreak())
 
-    def emit(title, paras):
+    # 只在有短尾页的回次略收行距，回内统一，字号、诗词与注文不变。
+    # 保留 Body 名称，供 P() 识别行内诗和朱批。
+    compact_body = ParagraphStyle("Body", parent=body, leading=18.3)
+    short_ends = {85, 98, 99, 104, 105, 106}
+
+    def emit(title, paras, body_style=body):
         if title.startswith("附录"):
             no, _, mu = title.partition("　")
             S.append(Paragraph(esc(no), ch_no))
             S.append(Paragraph(esc(mu or title), ch_mu_last))
             for p in paras:
-                if p.startswith("§"):                 # 小节标题
-                    S.append(P(p.lstrip("§").strip(), ap_sec, "Hei", 10, W))
-                elif p.startswith("·"):               # 条目：缩进，保留圆点
-                    S.append(P(p.replace("·", "·\u00a0", 1), ap_item, "Song", 9.5, W - 24))
+                if SEC.fullmatch(p) or p.startswith('§（'):
+                    S.append(P(p.lstrip('§'),ap_sub,'Kai',11,W))
+                elif p.startswith('§'):
+                    S.append(P(p[1:],ap_sec,'Hei',11,W))
+                elif p.startswith('·') or re.match(r'^（[0-9]+）',p):
+                    S.append(P(p,ap_item,'Song',9.5,W-18))
+                elif p.startswith('癸酉本石头记前八十回'):
+                    S.append(P(p,ap_sub,'Kai',11,W))
                 else:
-                    S.append(P(p, ap_body, "Song", 10.5, W, indent=21))
+                    S.append(P(p,ap_body,'Song',10.5,W,indent=21))
             return
         m = re.match(r"^(第[^回]*回)\s+(.+)$", title)
         if m and " " in m.group(2):
@@ -342,43 +407,42 @@ def _build(out_path, version, toc_entries, front=0):
             S.append(Paragraph(esc(down), ch_mu_last))
         else:
             S.append(Paragraph(esc(title), ch_mu_last))
-        in_verse = False
-        for p in paras:
-            mq = re.match(r"^([“]?(?:-{2,}|—{1,2})金陵十二[^-—\n]+?-{2,})(.*)$", p, re.S)
-            if mq:
-                S.append(P(mq.group(1), qb_title, "Hei", 9.5, W))
-                rest = mq.group(2).strip()
-                for seg in rest.split("\n"):
-                    if seg.strip():
-                        S.append(P(seg, qb_list, "Song", 10, W - 12))
-                in_verse = False
+        verses = verse_indices(paras)
+        for i,p in enumerate(paras):
+            if p == '蓝皮本原注':
+                S.append(P(p,ap_sub,'Kai',11,W))
+                continue
+            if p.startswith('〔'):
+                S.append(P(p,foot,'Song',9,W-24))
+                continue
+            if BOOK_TITLE.match(p):
+                S.append(P(p, qb_title, "Hei", 9.5, W))
+                continue
+            if BOOK_ROW.match(p):
+                S.append(RankRow(p))
+                continue
+            if i in verses:
+                S.append(P(p, verse, "Kai", 10, W - 24))
                 continue
             if p.startswith(("诗云：", "词云：")):
-                S.append(P(p, verse_label, "Hei", 9.5, W))
-                in_verse = True
+                S.append(P(p, verse_label, "Kai", 9.5, W))
                 continue
             if p == "（全书完）":
                 S.append(P(p, end_mark, "Song", 10, W))
-                in_verse = False
                 continue
-            if p.startswith(("（", "[")):
+            if p.startswith(("（", "[", "【")):
                 segs, rest = split_leading_crit(p)
                 for s in segs:                        # 批语朱色
                     S.append(P(s, crit, "Kai", 9, W - 24))
                 if rest:                              # 同段正文按正文排
-                    S.append(P(rest, body, "Song", 10.5, W, indent=21))
-                in_verse = False
+                    S.append(P(rest, body_style, "Song", 10.5, W, indent=21))
                 continue
-            if in_verse and is_verse(p):
-                S.append(P(p, verse, "Hei", 10, W - 24))
-                continue
-            in_verse = False
-            S.append(P(p, body, "Song", 10.5, W, indent=21))
+            S.append(P(p, body_style, "Song", 10.5, W, indent=21))
 
     for idx, (title, paras) in enumerate(chs):
         if idx:
             S.append(PageBreak())
-        emit(title, paras)
+        emit(title, paras, compact_body if idx + 81 in short_ends else body)
 
     for title, paras in apps:
         S.append(PageBreak())
@@ -389,19 +453,75 @@ def _build(out_path, version, toc_entries, front=0):
     return doc.pages if toc_entries is None else out_path
 
 
+def link_original_notes(path):
+    """在已排定的字形上添加页内跳转，保留目录、断行和页码。"""
+    import pymupdf
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    if __package__:
+        from .blue_notes import notes_for, note_links
+    else:
+        from blue_notes import notes_for, note_links
+    with TemporaryDirectory(dir=Path(path).parent) as folder:
+        linked = Path(folder) / 'linked.pdf'
+        with pymupdf.open(path) as doc:
+            toc = doc.get_toc()
+            for idx in range(28):
+                chapter = 81 + idx
+                notes = notes_for(Path(f'ch{chapter:03}.md'))
+                if not notes:
+                    continue
+                chars, positions = [], []
+                for page_no in range(toc[idx][2]-1, toc[idx+1][2]-1):
+                    page = doc[page_no]
+                    for block in page.get_text('rawdict')['blocks']:
+                        for line in block.get('lines', []):
+                            if not (50 < line['bbox'][1] < page.rect.height-45):
+                                continue
+                            for span in line['spans']:
+                                for char in span['chars']:
+                                    if not char['c'].isspace():
+                                        chars.append(char['c'])
+                                        positions.append((page_no, pymupdf.Rect(char['bbox'])))
+                body, tail = ''.join(chars).rsplit('蓝皮本原注', 1)
+                for number, phrase, label in note_links(chapter, notes[1:]):
+                    if body.count(phrase)!=1 or tail.count(label)!=1:
+                        raise ValueError((chapter, number, phrase))
+                    a = body.index(phrase)
+                    b = len(chars)-len(tail)+tail.index(label)
+                    for start, length, dest in [(a,len(phrase),b),(b,len(label),a)]:
+                        target, point = positions[dest]
+                        groups = {}
+                        for pn, rect in positions[start:start+length]:
+                            key = (pn, round(rect.y0, 1))
+                            groups[key] = groups.get(key, rect) | rect
+                        for (pn, _), rect in groups.items():
+                            page = doc[pn]
+                            page.insert_link({'kind':pymupdf.LINK_GOTO, 'from':rect, 'page':target,
+                                              'to':pymupdf.Point(0,max(0,point.y0-25))})
+                            page.draw_line(rect.bl, rect.br, color=(.2,.32,.48), width=.45)
+            doc.save(linked)
+        os.replace(linked, path)
+
+
 def build(out_path, version=VERSION):
+    publication_date(version)
     pages = _build(out_path, version, None, 0)          # 首遍不印页码
     front = pages[0][1] - 1                             # 正文首页物理页 - 1
     entries = [(t, max(1, p - front)) for t, p in pages]
-    return _build(out_path, version, entries, front)
+    _build(out_path, version, entries, front)
+    link_original_notes(out_path)
+    return out_path
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=os.path.join(ROOT, "dist",
-                                                  "guiyou-28-polished-%s.pdf" % VERSION))
+    ap.add_argument("--out")
     ap.add_argument("--version", default=VERSION)
     a = ap.parse_args()
+    publication_date(a.version)
+    if not a.out:
+        a.out = os.path.join(ROOT, "dist", f"guiyou-28-polished-{a.version}.pdf")
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     p = build(a.out, a.version)
     print("生成 %s（%.1f MB）" % (p, os.path.getsize(p) / 1048576))
