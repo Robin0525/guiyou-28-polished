@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 .DS_Store
 .work/
+# 电子书与本地合订稿
+/dist/
+/combined.md
+*.[pP][dD][fF]
+*.[eE][pP][uU][bB]
